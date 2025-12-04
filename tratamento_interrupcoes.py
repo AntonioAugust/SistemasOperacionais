@@ -30,6 +30,8 @@ class SistemaOperacional:
         
         self.fila_prioridade_interrupcoes = []
         
+        self.id_fila = 0 #para garantir que cada tupla na fila sejam diferentes, pra desempate caso prioridades iiguais
+        
         self.sistema_ativo = True
     
                         
@@ -47,7 +49,11 @@ class SistemaOperacional:
         
         prioridade = self.tabela_nome_prioridade[tipo_interrupcao]
         
-        pacote = (prioridade, tipo_interrupcao, evento_retorno)
+        with self.lock_fila:
+            self.id_fila+=1
+        id_fila = self.id_fila
+        
+        pacote = (prioridade, tipo_interrupcao, id_fila, evento_retorno)
         
         with self.lock_fila:
             #a funcao heap ela ordena os elementos do menor para o maior, em relacao ao primeiro indice da tupla(no caso de 'pacote' -> prioridade)
@@ -67,8 +73,10 @@ class SistemaOperacional:
             
             with self.lock_fila:
                 if self.fila_prioridade_interrupcoes: #fila cheia
-                    prioridade, tipo, evento_para_acordar = heapq.heappop(self.fila_prioridade_interrupcoes)
-                    pacote_para_processar = (prioridade, tipo, evento_para_acordar)
+                    print(f"fila interrupcoes:{self.fila_prioridade_interrupcoes}\n")
+                    prioridade, tipo, id_fila, evento_para_acordar = heapq.heappop(self.fila_prioridade_interrupcoes)
+                    print(f"fila interrupcoes depois do pop:{self.fila_prioridade_interrupcoes}\n")
+                    pacote_para_processar = (prioridade, tipo, id_fila, evento_para_acordar)
 
                     if not self.fila_prioridade_interrupcoes:
                         #desliga o sinal para o kernel dormir na proxima volta
@@ -79,7 +87,7 @@ class SistemaOperacional:
             #processamento
             #fora do lock_fila os outros processos podem enfileirar novas interrucoes
             if pacote_para_processar:
-                prioridade, tipo, evento_para_acordar = pacote_para_processar
+                prioridade, tipo, id_fila, evento_para_acordar = pacote_para_processar
                 self.processar_pacote(prioridade)
                 #da o retorno para o processo principal 
                 evento_para_acordar.set()
@@ -96,7 +104,7 @@ class Processo(threading.Thread): #classe processo herdando metodos de threading
         print(f"Processo {self.pid} iniciado")
         
         for i in range(3):
-            time.sleep(random.uniform(0.5, 4))
+            time.sleep(random.uniform(0.5, 2))
             
             tipo_interrupcao = random.choice(["teclado", "disco", "software"]) #encontrou uma interrupcao
             
@@ -122,12 +130,18 @@ if __name__ == "__main__":
     
     p1 = Processo(pid = 101, so = meu_sistemaOperacional)
     p2 = Processo(pid = 102, so = meu_sistemaOperacional)
+    p3 = Processo(pid = 103, so = meu_sistemaOperacional)
+    p4 = Processo(pid = 104, so = meu_sistemaOperacional)
     
     p1.start()
     p2.start()
+    p3.start()
+    p4.start()
     
     p1.join()#espera até a thread terminar
     p2.join()
+    p3.join()
+    p4.join()
     print("Simulação Encerrada.")
             
             
